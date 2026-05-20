@@ -11,6 +11,8 @@
 
 准备 dry run 时，`trafix` 会打印当前动作，并在同一行内刷新 Tracker 扫描进度。种子数量较多时，每扫描 100 个种子会刷新一次进度，最后也会刷新到完成进度。
 
+每次全新扫描都会写入 cache 文件，路径是 `$HOME/.trafix.cache`。Tracker URL 可能包含 passkey，所以 cache 放在用户 home 目录下，并以 `0600` 权限写入。使用 `--cache` 时，`trafix` 会直接从该文件生成 dry-run 计划，不再重新扫描 qBittorrent。执行成功后，`trafix` 也会把已修改的 Tracker URL 写回 cache。
+
 ## 使用
 
 先预览并交互确认：
@@ -23,6 +25,12 @@ go run . --old old.tracker.example --new new.tracker.example
 
 ```sh
 go run . --old old.tracker.example --new new.tracker.example --execute
+```
+
+使用 cache 预览：
+
+```sh
+go run . --cache --old old.tracker.example --new new.tracker.example
 ```
 
 连接参数可以省略：
@@ -42,6 +50,7 @@ go run . \
 - `--user`: `admin`，也可以用 `QBIT_USER` 覆盖
 - `--pass`: `adminadmin`，也可以用 `QBIT_PASS` 覆盖
 - `--execute`: `false`；不传时会询问 `Apply these changes? [y/N]` 或中文提示
+- `--cache`: `false`；传入时从 `$HOME/.trafix.cache` 读取快照，不重新扫描 qBittorrent
 
 `--old` 是要替换的旧 Tracker URL 片段，`--new` 是新的 Tracker URL 片段。
 对每个种子，`trafix` 会读取它的 Tracker 列表，并用 `strings.ReplaceAll` 替换所有匹配项。

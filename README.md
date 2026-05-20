@@ -16,11 +16,18 @@ While preparing the dry run, `trafix` prints the current action and updates
 tracker scan progress in place. For large libraries it refreshes the same
 progress line every 100 torrents and once at the end.
 
+Every fresh scan writes a cache file to `$HOME/.trafix.cache`. Tracker URLs may
+contain passkeys, so the cache is kept under the user's home directory and
+written with `0600` permissions. Add `--cache` to build the dry-run plan from
+that file instead of scanning qBittorrent again. If execution succeeds, `trafix`
+updates the cache with the changed tracker URLs.
+
 ## Usage
 
 ```sh
 go run . --old old.tracker.example --new new.tracker.example
 go run . --old old.tracker.example --new new.tracker.example --execute
+go run . --cache --old old.tracker.example --new new.tracker.example
 ```
 
 Connection flags are optional:
@@ -40,6 +47,8 @@ Defaults:
 - `--user`: `admin`, or `QBIT_USER` when set
 - `--pass`: `adminadmin`, or `QBIT_PASS` when set
 - `--execute`: `false`; without it, `trafix` asks `Apply these changes? [y/N]`
+- `--cache`: `false`; when set, read `$HOME/.trafix.cache` instead of scanning
+  qBittorrent
 
 `--old` is the tracker URL substring to replace. `--new` is the replacement
 substring. For every torrent, `trafix` reads its trackers and replaces all

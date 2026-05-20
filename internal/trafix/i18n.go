@@ -16,6 +16,7 @@ type Text struct {
 	UserFlag          string
 	PassFlag          string
 	ExecuteFlag       string
+	CacheFlag         string
 	TimeoutFlag       string
 	OldFlag           string
 	NewFlag           string
@@ -48,6 +49,9 @@ type Text struct {
 	ProgressLoaded    string
 	ProgressScanning  string
 	ProgressUnit      string
+	CacheRead         string
+	CacheWrite        string
+	CacheUpdated      string
 	EditTrackerError  string
 	ListTrackersError string
 	OldCannotBeEmpty  string
@@ -76,6 +80,7 @@ func TextFor(language Language) Text {
 			UserFlag:          "qBittorrent Web UI 用户名",
 			PassFlag:          "qBittorrent Web UI 密码",
 			ExecuteFlag:       "不进行交互确认，直接应用修改",
+			CacheFlag:         "从 cache 读取种子和 Tracker 快照，不重新扫描 qBittorrent",
 			TimeoutFlag:       "HTTP 请求超时时间",
 			OldFlag:           "要替换的旧 Tracker URL 片段",
 			NewFlag:           "新的 Tracker URL 片段",
@@ -108,6 +113,9 @@ func TextFor(language Language) Text {
 			ProgressLoaded:    "已读取种子",
 			ProgressScanning:  "正在扫描 Tracker",
 			ProgressUnit:      "个种子",
+			CacheRead:         "正在读取 cache",
+			CacheWrite:        "正在写入 cache",
+			CacheUpdated:      "cache 已更新",
 			EditTrackerError:  "修改 Tracker 失败:",
 			ListTrackersError: "读取 Tracker 失败:",
 			OldCannotBeEmpty:  "old 不能为空",
@@ -121,6 +129,7 @@ func TextFor(language Language) Text {
 		UserFlag:          "qBittorrent Web UI username",
 		PassFlag:          "qBittorrent Web UI password",
 		ExecuteFlag:       "apply changes without the interactive dry-run confirmation",
+		CacheFlag:         "read torrent and tracker snapshot from cache instead of scanning qBittorrent",
 		TimeoutFlag:       "HTTP request timeout",
 		OldFlag:           "old tracker URL substring to replace",
 		NewFlag:           "new tracker URL substring",
@@ -153,6 +162,9 @@ func TextFor(language Language) Text {
 		ProgressLoaded:    "Torrents loaded",
 		ProgressScanning:  "Scanning trackers",
 		ProgressUnit:      "torrents",
+		CacheRead:         "Reading cache",
+		CacheWrite:        "Writing cache",
+		CacheUpdated:      "Cache updated",
 		EditTrackerError:  "edit tracker for",
 		ListTrackersError: "list trackers for",
 		OldCannotBeEmpty:  "old cannot be empty",

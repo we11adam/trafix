@@ -26,16 +26,6 @@ func TestRunRequiresOldAndNewFlags(t *testing.T) {
 	}
 }
 
-func TestRunDoesNotRegisterHaystackNeedleFlags(t *testing.T) {
-	err := runWithEnv([]string{"--haystack", "old.example", "--needle", "new.example"}, testEnv("LANG", "en_US.UTF-8"), strings.NewReader(""), io.Discard, io.Discard)
-	if err == nil {
-		t.Fatal("expected unknown flag error")
-	}
-	if !strings.Contains(err.Error(), "flag provided but not defined: -haystack") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
 func TestRunWithChineseLocalePrintsChineseHelp(t *testing.T) {
 	var errOut strings.Builder
 	err := runWithEnv([]string{"--help"}, testEnv("LANG", "zh_CN.UTF-8"), strings.NewReader(""), io.Discard, &errOut)

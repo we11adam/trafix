@@ -47,11 +47,12 @@ func TestRunChineseDryRunDefaultsToNo(t *testing.T) {
 
 	var out strings.Builder
 	err := Run(context.Background(), Options{
-		Old:      "old.example",
-		New:      "new.example",
-		Language: LanguageChinese,
-		In:       strings.NewReader("\n"),
-		Out:      &out,
+		Old:       "old.example",
+		New:       "new.example",
+		CachePath: testCachePath(t),
+		Language:  LanguageChinese,
+		In:        strings.NewReader("\n"),
+		Out:       &out,
 	}, client)
 	if err != nil {
 		t.Fatal(err)
@@ -91,11 +92,12 @@ func TestRunChineseExecutePrintsSummary(t *testing.T) {
 
 	var out strings.Builder
 	err := Run(context.Background(), Options{
-		Old:      "old.example",
-		New:      "new.example",
-		Execute:  true,
-		Language: LanguageChinese,
-		Out:      &out,
+		Old:       "old.example",
+		New:       "new.example",
+		Execute:   true,
+		CachePath: testCachePath(t),
+		Language:  LanguageChinese,
+		Out:       &out,
 	}, client)
 	if err != nil {
 		t.Fatal(err)

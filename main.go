@@ -69,6 +69,7 @@ func runWithEnv(args []string, getenv func(string) string, in io.Reader, out, er
 	user := fs.String("user", envOrDefault(getenv, "QBIT_USER", defaultUser), text.UserFlag)
 	pass := fs.String("pass", envOrDefault(getenv, "QBIT_PASS", defaultPass), text.PassFlag)
 	execute := fs.Bool("execute", false, text.ExecuteFlag)
+	useCache := fs.Bool("cache", false, text.CacheFlag)
 	timeout := fs.Duration("timeout", 30*time.Second, text.TimeoutFlag)
 	fs.Var(&oldValue, "old", text.OldFlag)
 	fs.Var(&newValue, "new", text.NewFlag)
@@ -95,12 +96,14 @@ func runWithEnv(args []string, getenv func(string) string, in io.Reader, out, er
 	}
 
 	return trafix.Run(context.Background(), trafix.Options{
-		Old:      oldValue.value,
-		New:      newValue.value,
-		Execute:  *execute,
-		Language: language,
-		In:       in,
-		Out:      out,
+		Old:       oldValue.value,
+		New:       newValue.value,
+		Execute:   *execute,
+		UseCache:  *useCache,
+		CachePath: trafix.DefaultCachePath(getenv),
+		Language:  language,
+		In:        in,
+		Out:       out,
 	}, trafix.NewQBTAdapter(client))
 }
 

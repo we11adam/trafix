@@ -10,12 +10,14 @@ import (
 )
 
 type Options struct {
-	Old      string
-	New      string
-	Execute  bool
-	Language Language
-	In       io.Reader
-	Out      io.Writer
+	Old       string
+	New       string
+	Execute   bool
+	UseCache  bool
+	CachePath string
+	Language  Language
+	In        io.Reader
+	Out       io.Writer
 }
 
 type Torrent struct {
@@ -25,6 +27,12 @@ type Torrent struct {
 
 type Tracker struct {
 	URL string
+}
+
+type TorrentSnapshot struct {
+	Hash     string    `json:"hash"`
+	Name     string    `json:"name"`
+	Trackers []Tracker `json:"trackers"`
 }
 
 type Client interface {
@@ -77,26 +85,50 @@ func Run(ctx context.Context, opts Options, client Client) error {
 		in = strings.NewReader("")
 	}
 	text := TextFor(opts.Language)
+	cachePath := opts.CachePath
+	if cachePath == "" {
+		cachePath = DefaultCachePath(nil)
+	}
 
 	if opts.Old == "" {
 		return errors.New(text.OldCannotBeEmpty)
 	}
 
-	fmt.Fprintln(out, text.ProgressLogin)
-	if err := client.Login(ctx); err != nil {
-		return err
+	var loggedIn bool
+	var snapshot []TorrentSnapshot
+	if opts.UseCache {
+		fmt.Fprintf(out, "%s: %s\n", text.CacheRead, cachePath)
+		cached, err := LoadCache(cachePath)
+		if err != nil {
+			return err
+		}
+		snapshot = cached
+	} else {
+		fmt.Fprintln(out, text.ProgressLogin)
+		if err := client.Login(ctx); err != nil {
+			return err
+		}
+		loggedIn = true
+
+		cached, err := fetchTorrentSnapshot(ctx, client, text, out)
+		if err != nil {
+			return err
+		}
+		snapshot = cached
+
+		fmt.Fprintf(out, "%s: %s\n", text.CacheWrite, cachePath)
+		if err := SaveCache(cachePath, snapshot); err != nil {
+			return err
+		}
 	}
 
-	plan, err := buildPlan(ctx, client, opts.Old, opts.New, text, out)
-	if err != nil {
-		return err
-	}
+	plan := buildPlanFromSnapshot(snapshot, opts.Old, opts.New)
 
 	fmt.Fprintln(out)
 	printPlan(out, plan, opts.Execute, text)
 
 	if opts.Execute {
-		return executeChanges(ctx, out, client, plan, text)
+		return executePlan(ctx, out, client, plan, snapshot, cachePath, text, &loggedIn)
 	}
 
 	if len(plan.Changes) == 0 {
@@ -114,7 +146,7 @@ func Run(ctx context.Context, opts Options, client Client) error {
 	}
 
 	fmt.Fprintln(out, text.ExecutingChanges)
-	return executeChanges(ctx, out, client, plan, text)
+	return executePlan(ctx, out, client, plan, snapshot, cachePath, text, &loggedIn)
 }
 
 func printPlan(out io.Writer, plan Plan, execute bool, text Text) {
@@ -163,6 +195,27 @@ func confirmExecution(in io.Reader, out io.Writer, text Text) (bool, error) {
 	}
 }
 
+func executePlan(ctx context.Context, out io.Writer, client Client, plan Plan, snapshot []TorrentSnapshot, cachePath string, text Text, loggedIn *bool) error {
+	if !*loggedIn && len(plan.Changes) > 0 {
+		fmt.Fprintln(out, text.ProgressLogin)
+		if err := client.Login(ctx); err != nil {
+			return err
+		}
+		*loggedIn = true
+	}
+
+	if err := executeChanges(ctx, out, client, plan, text); err != nil {
+		return err
+	}
+
+	applyChangesToSnapshot(snapshot, plan.Changes)
+	if err := SaveCache(cachePath, snapshot); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s: %s\n", text.CacheUpdated, cachePath)
+	return nil
+}
+
 func executeChanges(ctx context.Context, out io.Writer, client Client, plan Plan, text Text) error {
 	stats, err := applyChanges(ctx, out, client, plan, text)
 	if err != nil {
@@ -196,41 +249,65 @@ func printExecutionSummary(out io.Writer, stats ExecutionStats, text Text) {
 }
 
 func BuildPlan(ctx context.Context, client Client, oldValue, newValue string) (Plan, error) {
-	return buildPlan(ctx, client, oldValue, newValue, TextFor(LanguageEnglish), io.Discard)
+	snapshot, err := fetchTorrentSnapshot(ctx, client, TextFor(LanguageEnglish), io.Discard)
+	if err != nil {
+		return Plan{}, err
+	}
+	return buildPlanFromSnapshot(snapshot, oldValue, newValue), nil
 }
 
-func buildPlan(ctx context.Context, client Client, oldValue, newValue string, text Text, progress io.Writer) (Plan, error) {
+func fetchTorrentSnapshot(ctx context.Context, client Client, text Text, progress io.Writer) ([]TorrentSnapshot, error) {
 	fmt.Fprintln(progress, text.ProgressFetch)
 
 	torrents, err := client.Torrents(ctx)
 	if err != nil {
-		return Plan{}, err
+		return nil, err
 	}
 
-	plan := Plan{TorrentsScanned: len(torrents)}
 	fmt.Fprintf(progress, "%s: %d\n", text.ProgressLoaded, len(torrents))
 	if len(torrents) > 0 {
 		printScanProgress(progress, text, 0, len(torrents))
 	}
 
+	snapshot := make([]TorrentSnapshot, 0, len(torrents))
 	for i, torrent := range torrents {
 		trackers, err := client.Trackers(ctx, torrent.Hash)
 		if err != nil {
 			if len(torrents) > 0 {
 				fmt.Fprintln(progress)
 			}
-			return Plan{}, fmt.Errorf("%s %s (%s): %w", text.ListTrackersError, displayTorrent(torrent.Name, text), shortHash(torrent.Hash), err)
+			return nil, fmt.Errorf("%s %s (%s): %w", text.ListTrackersError, displayTorrent(torrent.Name, text), shortHash(torrent.Hash), err)
 		}
-		plan.TrackersScanned += len(trackers)
+		snapshot = append(snapshot, TorrentSnapshot{
+			Hash:     torrent.Hash,
+			Name:     torrent.Name,
+			Trackers: trackers,
+		})
 
-		existing := make(map[string]bool, len(trackers))
-		for _, tracker := range trackers {
+		scanned := i + 1
+		if shouldReportProgress(scanned, len(torrents)) {
+			printScanProgress(progress, text, scanned, len(torrents))
+		}
+	}
+	if len(torrents) > 0 {
+		fmt.Fprintln(progress)
+	}
+	return snapshot, nil
+}
+
+func buildPlanFromSnapshot(snapshot []TorrentSnapshot, oldValue, newValue string) Plan {
+	plan := Plan{TorrentsScanned: len(snapshot)}
+	for _, torrent := range snapshot {
+		plan.TrackersScanned += len(torrent.Trackers)
+
+		existing := make(map[string]bool, len(torrent.Trackers))
+		for _, tracker := range torrent.Trackers {
 			if tracker.URL != "" {
 				existing[tracker.URL] = true
 			}
 		}
 
-		for _, tracker := range trackers {
+		for _, tracker := range torrent.Trackers {
 			if tracker.URL == "" || !strings.Contains(tracker.URL, oldValue) {
 				continue
 			}
@@ -258,16 +335,8 @@ func buildPlan(ctx context.Context, client Client, oldValue, newValue string, te
 			})
 			existing[nextURL] = true
 		}
-
-		scanned := i + 1
-		if shouldReportProgress(scanned, len(torrents)) {
-			printScanProgress(progress, text, scanned, len(torrents))
-		}
 	}
-	if len(torrents) > 0 {
-		fmt.Fprintln(progress)
-	}
-	return plan, nil
+	return plan
 }
 
 func printScanProgress(progress io.Writer, text Text, scanned, total int) {
@@ -276,6 +345,29 @@ func printScanProgress(progress io.Writer, text Text, scanned, total int) {
 
 func shouldReportProgress(scanned, total int) bool {
 	return scanned == total || scanned%progressEveryTorrents == 0
+}
+
+func applyChangesToSnapshot(snapshot []TorrentSnapshot, changes []Change) {
+	changesByHash := make(map[string][]Change)
+	for _, change := range changes {
+		changesByHash[change.Hash] = append(changesByHash[change.Hash], change)
+	}
+
+	for i := range snapshot {
+		changes := changesByHash[snapshot[i].Hash]
+		if len(changes) == 0 {
+			continue
+		}
+
+		for j := range snapshot[i].Trackers {
+			for _, change := range changes {
+				if snapshot[i].Trackers[j].URL == change.OriginalURL {
+					snapshot[i].Trackers[j].URL = change.NewURL
+					break
+				}
+			}
+		}
+	}
 }
 
 func skipReasonText(reason string, text Text) string {

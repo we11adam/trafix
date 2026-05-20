@@ -3,25 +3,32 @@ package trafix
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 type fakeClient struct {
-	torrents []Torrent
-	trackers map[string][]Tracker
-	edits    []Change
+	torrents      []Torrent
+	trackers      map[string][]Tracker
+	edits         []Change
+	loginCalls    int
+	torrentsCalls int
+	trackersCalls int
 }
 
 func (c *fakeClient) Login(context.Context) error {
+	c.loginCalls++
 	return nil
 }
 
 func (c *fakeClient) Torrents(context.Context) ([]Torrent, error) {
+	c.torrentsCalls++
 	return c.torrents, nil
 }
 
 func (c *fakeClient) Trackers(_ context.Context, hash string) ([]Tracker, error) {
+	c.trackersCalls++
 	return c.trackers[hash], nil
 }
 
@@ -127,10 +134,11 @@ func TestRunDryRunDefaultsToNo(t *testing.T) {
 
 	var out strings.Builder
 	err := Run(context.Background(), Options{
-		Old: "old.example",
-		New: "new.example",
-		In:  strings.NewReader("\n"),
-		Out: &out,
+		Old:       "old.example",
+		New:       "new.example",
+		CachePath: testCachePath(t),
+		In:        strings.NewReader("\n"),
+		Out:       &out,
 	}, client)
 	if err != nil {
 		t.Fatal(err)
@@ -157,10 +165,11 @@ func TestRunDryRunPromptYesEdits(t *testing.T) {
 
 	var out strings.Builder
 	err := Run(context.Background(), Options{
-		Old: "old.example",
-		New: "new.example",
-		In:  strings.NewReader("y\n"),
-		Out: &out,
+		Old:       "old.example",
+		New:       "new.example",
+		CachePath: testCachePath(t),
+		In:        strings.NewReader("y\n"),
+		Out:       &out,
 	}, client)
 	if err != nil {
 		t.Fatal(err)
@@ -197,9 +206,10 @@ func TestRunReportsTrackerScanProgress(t *testing.T) {
 
 	var out strings.Builder
 	err := Run(context.Background(), Options{
-		Old: "old.example",
-		New: "new.example",
-		Out: &out,
+		Old:       "old.example",
+		New:       "new.example",
+		CachePath: testCachePath(t),
+		Out:       &out,
 	}, client)
 	if err != nil {
 		t.Fatal(err)
@@ -237,10 +247,11 @@ func TestRunExecuteEdits(t *testing.T) {
 
 	var out strings.Builder
 	err := Run(context.Background(), Options{
-		Old:     "old.example",
-		New:     "new.example",
-		Execute: true,
-		Out:     &out,
+		Old:       "old.example",
+		New:       "new.example",
+		Execute:   true,
+		CachePath: testCachePath(t),
+		Out:       &out,
 	}, client)
 	if err != nil {
 		t.Fatal(err)
@@ -260,4 +271,158 @@ func TestRunExecuteEdits(t *testing.T) {
 		!strings.Contains(out.String(), "Skipped: 0") {
 		t.Fatalf("output missing execution summary counts: %s", out.String())
 	}
+}
+
+func TestRunWritesCacheAfterFreshScan(t *testing.T) {
+	cachePath := testCachePath(t)
+	client := &fakeClient{
+		torrents: []Torrent{{Hash: "hash", Name: "cache-write"}},
+		trackers: map[string][]Tracker{
+			"hash": {{URL: "udp://old.example:80/announce"}},
+		},
+	}
+
+	var out strings.Builder
+	err := Run(context.Background(), Options{
+		Old:       "missing.example",
+		New:       "new.example",
+		CachePath: cachePath,
+		Out:       &out,
+	}, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot, err := LoadCache(cachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot) != 1 || snapshot[0].Hash != "hash" {
+		t.Fatalf("unexpected cache snapshot: %+v", snapshot)
+	}
+	if got := snapshot[0].Trackers[0].URL; got != "udp://old.example:80/announce" {
+		t.Fatalf("unexpected cached tracker URL: %s", got)
+	}
+	if !strings.Contains(out.String(), "Writing cache: "+cachePath) {
+		t.Fatalf("output missing cache write message: %s", out.String())
+	}
+}
+
+func TestRunCacheDryRunDoesNotScanOrLogin(t *testing.T) {
+	cachePath := testCachePath(t)
+	if err := SaveCache(cachePath, []TorrentSnapshot{{
+		Hash: "hash",
+		Name: "cached",
+		Trackers: []Tracker{
+			{URL: "udp://old.example:80/announce"},
+		},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	client := &fakeClient{}
+	var out strings.Builder
+	err := Run(context.Background(), Options{
+		Old:       "old.example",
+		New:       "new.example",
+		UseCache:  true,
+		CachePath: cachePath,
+		In:        strings.NewReader("\n"),
+		Out:       &out,
+	}, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if client.loginCalls != 0 || client.torrentsCalls != 0 || client.trackersCalls != 0 {
+		t.Fatalf("cache dry-run should not call qBittorrent, got login=%d torrents=%d trackers=%d", client.loginCalls, client.torrentsCalls, client.trackersCalls)
+	}
+	if !strings.Contains(out.String(), "Reading cache: "+cachePath) {
+		t.Fatalf("output missing cache read message: %s", out.String())
+	}
+	if !strings.Contains(out.String(), "[DRY-RUN] cached (hash)") {
+		t.Fatalf("output missing cached dry-run change: %s", out.String())
+	}
+}
+
+func TestRunCacheExecuteUpdatesCacheWithoutScanning(t *testing.T) {
+	cachePath := testCachePath(t)
+	if err := SaveCache(cachePath, []TorrentSnapshot{{
+		Hash: "hash",
+		Name: "cached-execute",
+		Trackers: []Tracker{
+			{URL: "udp://old.example:80/announce"},
+		},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	client := &fakeClient{}
+	var out strings.Builder
+	err := Run(context.Background(), Options{
+		Old:       "old.example",
+		New:       "new.example",
+		Execute:   true,
+		UseCache:  true,
+		CachePath: cachePath,
+		Out:       &out,
+	}, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if client.loginCalls != 1 {
+		t.Fatalf("cache execute should login once, got %d", client.loginCalls)
+	}
+	if client.torrentsCalls != 0 || client.trackersCalls != 0 {
+		t.Fatalf("cache execute should not scan qBittorrent, got torrents=%d trackers=%d", client.torrentsCalls, client.trackersCalls)
+	}
+	if len(client.edits) != 1 {
+		t.Fatalf("expected one edit, got %d", len(client.edits))
+	}
+
+	snapshot, err := LoadCache(cachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := snapshot[0].Trackers[0].URL; got != "udp://new.example:80/announce" {
+		t.Fatalf("cache was not updated after execute, got %s", got)
+	}
+	if !strings.Contains(out.String(), "Cache updated: "+cachePath) {
+		t.Fatalf("output missing cache update message: %s", out.String())
+	}
+}
+
+func TestRunFreshExecuteUpdatesCache(t *testing.T) {
+	cachePath := testCachePath(t)
+	client := &fakeClient{
+		torrents: []Torrent{{Hash: "hash", Name: "fresh-execute"}},
+		trackers: map[string][]Tracker{
+			"hash": {{URL: "udp://old.example:80/announce"}},
+		},
+	}
+
+	err := Run(context.Background(), Options{
+		Old:       "old.example",
+		New:       "new.example",
+		Execute:   true,
+		CachePath: cachePath,
+		Out:       &strings.Builder{},
+	}, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot, err := LoadCache(cachePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := snapshot[0].Trackers[0].URL; got != "udp://new.example:80/announce" {
+		t.Fatalf("cache was not updated after fresh execute, got %s", got)
+	}
+}
+
+func testCachePath(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(t.TempDir(), cacheFileName)
 }
