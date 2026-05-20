@@ -13,6 +13,23 @@
 
 每次全新扫描都会写入 cache 文件，路径是 `$HOME/.trafix.cache`。Tracker URL 可能包含 passkey，所以 cache 放在用户 home 目录下，并以 `0600` 权限写入。使用 `--cache` 时，`trafix` 会直接从该文件生成 dry-run 计划，不再重新扫描 qBittorrent。执行成功后，`trafix` 也会把已修改的 Tracker URL 写回 cache。
 
+## qBittorrent 兼容性
+
+`trafix` 使用 qBittorrent WebUI API v2 端点：
+
+- `/api/v2/auth/login`
+- `/api/v2/torrents/info`
+- `/api/v2/torrents/trackers`
+- `/api/v2/torrents/editTracker`
+
+其中必需的 `editTracker` 端点是在 Web API v2.2.0 中加入的，所以 `trafix` 要求 qBittorrent Web API v2.2.0 或更新版本。实际使用时，请使用 qBittorrent v4.1.4 或更新版本。qBittorrent v3.2.0-v4.0.x 使用旧版 WebUI API 路径，并且没有这个编辑 Tracker 的端点，因此不支持。
+
+官方 WebUI API 文档中，v4 API 页面适用于 qBittorrent v4.1-v4.6.x，当前 API 页面适用于 qBittorrent v5.0+：
+
+- <https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-4.1%29>
+- <https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-5.0%29>
+- <https://qbittorrent-api.readthedocs.io/en/v2024.1.58/apidoc/torrents.html#qbittorrentapi.TorrentsAPIMixIn.torrents_edit_tracker>
+
 ## 安装
 
 从 GitHub 最新 release 安装：

@@ -22,6 +22,27 @@ written with `0600` permissions. Add `--cache` to build the dry-run plan from
 that file instead of scanning qBittorrent again. If execution succeeds, `trafix`
 updates the cache with the changed tracker URLs.
 
+## qBittorrent Compatibility
+
+`trafix` uses qBittorrent WebUI API v2 endpoints:
+
+- `/api/v2/auth/login`
+- `/api/v2/torrents/info`
+- `/api/v2/torrents/trackers`
+- `/api/v2/torrents/editTracker`
+
+The required `editTracker` endpoint was added in Web API v2.2.0, so `trafix`
+requires qBittorrent Web API v2.2.0 or newer. In practice, use qBittorrent
+v4.1.4 or newer. qBittorrent v3.2.0-v4.0.x is not supported because it uses the
+older WebUI API paths and does not provide this edit-tracker endpoint.
+
+The official WebUI API docs list the v4 API page for qBittorrent v4.1-v4.6.x and
+the current API page for qBittorrent v5.0+. See:
+
+- <https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-4.1%29>
+- <https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-5.0%29>
+- <https://qbittorrent-api.readthedocs.io/en/v2024.1.58/apidoc/torrents.html#qbittorrentapi.TorrentsAPIMixIn.torrents_edit_tracker>
+
 ## Install
 
 Install the latest GitHub release:
