@@ -13,30 +13,58 @@
 
 每次全新扫描都会写入 cache 文件，路径是 `$HOME/.trafix.cache`。Tracker URL 可能包含 passkey，所以 cache 放在用户 home 目录下，并以 `0600` 权限写入。使用 `--cache` 时，`trafix` 会直接从该文件生成 dry-run 计划，不再重新扫描 qBittorrent。执行成功后，`trafix` 也会把已修改的 Tracker URL 写回 cache。
 
+## 安装
+
+从 GitHub 最新 release 安装：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/we11adam/trafix/master/scripts/install.sh | sh
+```
+
+脚本会自动识别 `linux`/`darwin`/`windows` 和 `amd64`/`arm64`，下载匹配的 release 产物，并默认安装到 `$HOME/.local/bin`。Windows 下请在 Git Bash、MSYS 或 Cygwin 这类 POSIX shell 中运行；脚本会安装为 `trafix.exe`。
+
+请确保 `$HOME/.local/bin` 已经在 `PATH` 中：
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+自定义安装目录：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/we11adam/trafix/master/scripts/install.sh | INSTALL_DIR="$HOME/bin" sh
+```
+
+安装指定 release tag：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/we11adam/trafix/master/scripts/install.sh | VERSION=v0.1.0 sh
+```
+
 ## 使用
 
 先预览并交互确认：
 
 ```sh
-go run . --old old.tracker.example --new new.tracker.example
+trafix --old old.tracker.example --new new.tracker.example
 ```
 
 直接执行：
 
 ```sh
-go run . --old old.tracker.example --new new.tracker.example --execute
+trafix --old old.tracker.example --new new.tracker.example --execute
 ```
 
 使用 cache 预览：
 
 ```sh
-go run . --cache --old old.tracker.example --new new.tracker.example
+trafix --cache --old old.tracker.example --new new.tracker.example
 ```
 
 连接参数可以省略：
 
 ```sh
-go run . \
+trafix \
   --host http://localhost:8080 \
   --user admin \
   --pass adminadmin \
@@ -60,7 +88,7 @@ go run . \
 将 HTTP 改成 HTTPS：
 
 ```sh
-go run . \
+trafix \
   --old 'http://please.passthepopcorn.me' \
   --new 'https://please.passthepopcorn.me'
 ```
@@ -68,7 +96,7 @@ go run . \
 去掉端口：
 
 ```sh
-go run . \
+trafix \
   --old 'https://please.passthepopcorn.me:2710/' \
   --new 'https://please.passthepopcorn.me/'
 ```
@@ -76,7 +104,7 @@ go run . \
 如果实际 Tracker 中端口后没有 `/`，则使用：
 
 ```sh
-go run . \
+trafix \
   --old 'https://please.passthepopcorn.me:2710' \
   --new 'https://please.passthepopcorn.me'
 ```
@@ -91,7 +119,7 @@ go run . \
 示例：
 
 ```sh
-LC_ALL=zh_CN.UTF-8 go run . --help
+LC_ALL=zh_CN.UTF-8 trafix --help
 ```
 
 ## 注意

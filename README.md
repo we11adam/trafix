@@ -22,18 +22,49 @@ written with `0600` permissions. Add `--cache` to build the dry-run plan from
 that file instead of scanning qBittorrent again. If execution succeeds, `trafix`
 updates the cache with the changed tracker URLs.
 
+## Install
+
+Install the latest GitHub release:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/we11adam/trafix/master/scripts/install.sh | sh
+```
+
+The script detects `linux`/`darwin`/`windows` and `amd64`/`arm64`, downloads the
+matching release asset, and installs `trafix` to `$HOME/.local/bin` by default.
+On Windows, run it from a POSIX shell such as Git Bash, MSYS, or Cygwin; it
+installs `trafix.exe`.
+
+Make sure `$HOME/.local/bin` is in your `PATH`:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Customize the install directory:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/we11adam/trafix/master/scripts/install.sh | INSTALL_DIR="$HOME/bin" sh
+```
+
+Install a specific release tag:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/we11adam/trafix/master/scripts/install.sh | VERSION=v0.1.0 sh
+```
+
 ## Usage
 
 ```sh
-go run . --old old.tracker.example --new new.tracker.example
-go run . --old old.tracker.example --new new.tracker.example --execute
-go run . --cache --old old.tracker.example --new new.tracker.example
+trafix --old old.tracker.example --new new.tracker.example
+trafix --old old.tracker.example --new new.tracker.example --execute
+trafix --cache --old old.tracker.example --new new.tracker.example
 ```
 
 Connection flags are optional:
 
 ```sh
-go run . \
+trafix \
   --host http://localhost:8080 \
   --user admin \
   --pass adminadmin \

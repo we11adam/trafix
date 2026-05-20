@@ -27,11 +27,20 @@ jobs:
             "linux-arm64"
             "darwin-amd64"
             "darwin-arm64"
+            "windows-amd64"
+            "windows-arm64"
           )
 
           for target in "${targets[@]}"; do
-            GOOS=${target%%-*} GOARCH=${target##*-} go build -o trafix-$target -ldflags="-s -w" -trimpath
-            tar -czvf trafix-$target.tar.gz trafix-$target
+            goos=${target%%-*}
+            goarch=${target##*-}
+            output="trafix-$target"
+            if [ "$goos" = "windows" ]; then
+              output="$output.exe"
+            fi
+
+            GOOS=$goos GOARCH=$goarch go build -o "$output" -ldflags="-s -w" -trimpath
+            tar -czvf "trafix-$target.tar.gz" "$output"
           done
 
       - name: Create Release
